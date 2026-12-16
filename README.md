@@ -4,7 +4,7 @@ Clickable HTML demo of the WW BlueCon installer app. No build step: open `index.
 
 **Themes:** every screen has a Light / Dark / Auto switch (Auto follows the OS). The choice is remembered per browser.
 
-**Source:** mirrored from the `flat-ui/` folder of `dzentec/ww_bluecon` (commit 73b5a0b). The previous demo (bottom-nav version) is kept in this repository's Git history.
+**Source:** mirrored from the `flat-ui/` folder of `dzentec/ww_bluecon` (2026-12-16). The previous demo (bottom-nav version) is kept in this repository's Git history.
 
 ---
 

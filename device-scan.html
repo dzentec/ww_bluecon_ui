@@ -282,13 +282,35 @@
       </div>
 
       <!-- loading -->
-      <div id="a-loading" class="state-pane"><div class="spinner"></div></div>
+      <div id="a-loading" class="state-pane">
+        <div class="radar-hero">
+          <div class="radar-stage">
+            <div class="radar-ring r1"></div>
+            <div class="radar-ring r2"></div>
+            <div class="radar-ring r3"></div>
+            <div class="radar-core">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6.5 6.5 17.5 17.5 12 22V2l5.5 4.5L6.5 17.5"/></svg>
+            </div>
+          </div>
+          <div class="radar-caption">Scanning nearby</div>
+          <div class="radar-sub">Looking for devices…</div>
+        </div>
+      </div>
 
       <!-- empty -->
       <div id="a-empty" class="state-pane">
-        <div class="icon-wrap"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6.5 6.5 17.5 17.5 12 22V2l5.5 4.5L6.5 17.5" opacity="0.5"/></svg></div>
-        <div class="msg">No devices found — keep scanning</div>
-        <div class="sub">Make sure the unit is powered and within range.</div>
+        <div class="radar-hero">
+          <div class="radar-stage">
+            <div class="radar-ring r1"></div>
+            <div class="radar-ring r2"></div>
+            <div class="radar-ring r3"></div>
+            <div class="radar-core">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6.5 6.5 17.5 17.5 12 22V2l5.5 4.5L6.5 17.5"/></svg>
+            </div>
+          </div>
+          <div class="radar-caption">No devices found — keep scanning</div>
+          <div class="radar-sub">Make sure the unit is powered and within range.</div>
+        </div>
       </div>
 
       <!-- error -->
