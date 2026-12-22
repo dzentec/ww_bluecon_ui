@@ -80,6 +80,23 @@
   .btn-primary-row { width:100%; appearance:none; border:none; background:var(--color-primary); color:var(--color-on-primary); font-size:var(--text-md); font-weight:600; padding:var(--space-3); border-radius:var(--radius-md); cursor:pointer; }
   .btn-primary-row:hover { background:var(--color-primary); }
 
+  /* ---------- Firmware file (backup way) ---------- */
+  .fw-file-divider { height:1px; background:var(--color-border); margin:var(--space-4) 0; }
+  .fw-file-hint { font-size:var(--text-xs); color:var(--color-text-muted); font-style:italic; line-height:1.4; margin-bottom:var(--space-3); }
+  .btn-outline-row { width:100%; appearance:none; border:1.5px solid var(--color-border); background:var(--color-surface); color:var(--color-text); font-size:var(--text-md); font-weight:600; padding:var(--space-3); border-radius:var(--radius-md); cursor:pointer; }
+  #fw-file-result { margin-bottom:var(--space-3); }
+  #fw-file-result .safety-callout { margin-bottom:var(--space-3); }
+  .file-card { border:1px solid var(--color-border); border-radius:var(--radius-md); padding:var(--space-4); margin-bottom:var(--space-3); }
+  .file-card-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:var(--space-3); }
+  .file-card-title { font-size:var(--text-xs); font-weight:600; letter-spacing:.02em; color:var(--color-text-muted); }
+  .file-mark { background:var(--color-warning-bg); color:var(--color-warning-text); font-size:var(--text-xs); font-weight:600; padding:var(--space-1) var(--space-3); border-radius:var(--radius-pill); }
+  .file-row { display:flex; justify-content:space-between; font-size:var(--text-sm); padding:2px 0; }
+  .file-row span:first-child { color:var(--color-text-muted); }
+  .file-row span:last-child { font-weight:600; }
+  .file-card .btn-primary-row { margin-top:var(--space-3); }
+  .file-list-item { width:100%; display:flex; justify-content:space-between; align-items:center; appearance:none; background:none; border:none; border-top:1px solid var(--color-border); padding:var(--space-3) 2px; cursor:pointer; text-align:left; font-size:var(--text-md); color:var(--color-text); }
+  .file-list-item small { color:var(--color-text-muted); font-size:var(--text-xs); }
+
   /* ---------- Action rows (diagnostics/restart/reset) ---------- */
   .action-row { width:100%; display:flex; align-items:center; gap:var(--space-3); background:none; border:none; border-top:1px solid var(--color-border); padding:var(--space-3) 2px; cursor:pointer; text-align:left; }
   .section-card .action-row:first-of-type { border-top:none; padding-top:0; }
@@ -196,6 +213,10 @@
           <span class="fw-update-badge" id="update-badge">Update available</span>
         </div>
         <button class="btn-primary-row" onclick="openOta()">Update Firmware</button>
+        <div class="fw-file-divider"></div>
+        <div class="fw-file-hint">No online update? Install a firmware package file saved on this phone, for example one from support.</div>
+        <div id="fw-file-result"></div>
+        <button class="btn-outline-row" onclick="openFileList()">Choose File</button>
       </div>
 
       <div class="section-card">
@@ -328,8 +349,8 @@
     <div class="ota-sheet-panel">
       <div class="sheet-handle"></div>
       <div class="sheet-title">Update Firmware</div>
-      <div class="sheet-version-row">v2.4.1 → <strong>v2.5.0</strong> available</div>
-      <div class="ota-confirm-path">Via Bluetooth — direct transfer, ~10MB, no network needed (~1–2 min)</div>
+      <div class="sheet-version-row" id="sheet-version-row">v2.4.1 → <strong>v2.5.0</strong> available</div>
+      <div class="ota-confirm-path" id="sheet-path">Via Bluetooth — direct transfer, ~10MB, no network needed (~1–2 min)</div>
       <div class="safety-callout danger-tint">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4m0 4h.01M10.3 3.9 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
         <div class="safety-callout-text">Keep the device powered and stay close to it for the entire transfer — don't walk away, close the app, or cut power. The device will restart automatically once the update finishes.</div>
@@ -338,6 +359,16 @@
         <button class="btn-confirm-cancel" onclick="closeSheet()">Cancel</button>
         <button class="btn-confirm-go" onclick="startOta()">Start Update</button>
       </div>
+    </div>
+  </div>
+
+  <div class="ota-sheet" id="file-sheet">
+    <div class="ota-sheet-panel">
+      <div class="sheet-handle"></div>
+      <div class="sheet-title">Choose File</div>
+      <div class="sheet-version-row">Demo: the phone's file picker. Each file stands for one case the app checks.</div>
+      <div id="file-list"></div>
+      <div class="ota-confirm-actions"><button class="btn-confirm-cancel" onclick="closeFileList()">Cancel</button></div>
     </div>
   </div>
 
@@ -408,12 +439,82 @@ function downloadLog(){
 }
 
 /* ---------- OTA state machine ---------- */
-const ota = { failSim:false };
+const ota = { failSim:false, fromFile:false, target:'2.5.0', fileFails:0 };
+let fwCurrent = '2.4.1';
+// ?fail in the address: the next install does not take (the interrupted update, or for a chosen file "File not installed").
+if(new URLSearchParams(location.search).has('fail')) ota.failSim = true;
 
-function openOta(){
+/* ---------- Firmware file: the backup way (demo of the phone's picker and of the app's check) ---------- */
+const DEMO_FILES = [
+  { name:'fw2.50.pkn',        size:'5 KB',   kind:'ok',        version:'2.5.0', build:7 },
+  { name:'fw2.50_old.pkn',    size:'5 KB',   kind:'older',     version:'2.3.0' },
+  { name:'fw2.41.pkn',        size:'5 KB',   kind:'same',      version:'2.4.1' },
+  { name:'fw2.60b.pkn',       size:'5 KB',   kind:'ask',       version:'2.6b' },
+  { name:'fw2.50_edited.pkn', size:'5 KB',   kind:'signature', version:'2.5.0' },
+  { name:'fw2.50_dmg.pkn',    size:'5 KB',   kind:'damaged',   version:'2.5.0' },
+  { name:'fw_2000.pkn',       size:'5 KB',   kind:'model',     version:'2.5.0', model:'WW-2000' },
+  { name:'fw_other_unit.pkn', size:'5 KB',   kind:'serial',    version:'2.5.0', serial:'0007-OTHER' },
+  { name:'fw.bin',            size:'190 KB', kind:'raw' },
+];
+const FILE_MESSAGES = {
+  older:     f => ['danger', `This firmware (v${f.version}) is older than the installed v${fwCurrent}. Older firmware is not installed.`],
+  same:      f => ['warn',   `Firmware v${f.version} is already installed. Nothing to send.`],
+  signature: f => ['danger', "This firmware package's signature doesn't match — the file may have been changed. Don't install it — ask support for a new file."],
+  damaged:   f => ['danger', 'This firmware package is damaged. Save it again from where you got it, then choose it again.'],
+  model:     f => ['danger', `This firmware is for ${f.model}, not for this device (WW-4000). Choose the firmware for this model.`],
+  serial:    f => ['danger', `This firmware is made for another device (serial ${f.serial}). Choose the file made for this device.`],
+  raw:       f => ['danger', 'This file is not a firmware package. Choose the package file from support, not a raw firmware file.'],
+};
+const ALERT_SVG = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4m0 4h.01M10.3 3.9 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>';
+function openFileList(){
+  document.getElementById('file-list').innerHTML = DEMO_FILES.map((f,i)=>
+    `<button class="file-list-item" onclick="chooseFile(${i})"><span>${f.name}</span><small>${f.size}</small></button>`).join('');
+  document.getElementById('scrim').classList.add('show');
+  document.getElementById('file-sheet').classList.add('open');
+}
+function closeFileList(){
+  document.getElementById('scrim').classList.remove('show');
+  document.getElementById('file-sheet').classList.remove('open');
+}
+function callout(tone, html, extra){
+  return `<div class="safety-callout ${tone==='danger'?'danger-tint':''}">${ALERT_SVG}<div class="safety-callout-text">${html}</div></div>${extra||''}`;
+}
+function chooseFile(i){
+  const f = DEMO_FILES[i];
+  closeFileList();
+  const box = document.getElementById('fw-file-result');
+  ota.chosen = null;
+  if(f.kind === 'ok' || f.kind === 'ask'){
+    ota.chosen = f;
+    const ask = f.kind === 'ask';
+    box.innerHTML =
+      (ask ? callout('warn', `The app can't tell whether v${f.version} is newer than the installed v${fwCurrent}. Install it anyway?`) : '') +
+      `<div class="file-card"><div class="file-card-head"><span class="file-card-title">CHOSEN FILE</span></div>
+        <div class="file-row"><span>Version</span><span>v${f.version}</span></div>
+        <div class="file-row"><span>Build</span><span>${f.build||'3'}</span></div>
+        <div class="file-row"><span>Model</span><span>WW-4000</span></div>
+        <div class="file-row"><span>Size</span><span>${f.size}</span></div>
+        <button class="btn-primary-row" onclick="installFile()">${ask?'Install Anyway':'Install'}</button></div>`;
+    return;
+  }
+  const [tone, msg] = FILE_MESSAGES[f.kind](f);
+  box.innerHTML = callout(tone, msg);
+}
+function installFile(){
+  const f = ota.chosen; if(!f) return;
+  document.getElementById('sheet-version-row').innerHTML = `v${fwCurrent} → <strong>v${f.version}</strong> from the chosen file`;
+  document.getElementById('sheet-path').textContent = `Via Bluetooth — direct transfer, ${f.size}, no network needed`;
+  ota.fromFile = true; ota.target = f.version;
   showSheet(true);
 }
-function closeSheet(){ showSheet(false); }
+
+function openOta(){
+  ota.fromFile = false; ota.target = '2.5.0';
+  document.getElementById('sheet-version-row').innerHTML = `v${fwCurrent} → <strong>v2.5.0</strong> available`;
+  document.getElementById('sheet-path').textContent = 'Via Bluetooth — direct transfer, ~10MB, no network needed (~1–2 min)';
+  showSheet(true);
+}
+function closeSheet(){ showSheet(false); closeFileList(); }
 function showSheet(open){
   document.getElementById('scrim').classList.toggle('show', open);
   document.getElementById('sheet').classList.toggle('open', open);
@@ -535,31 +636,39 @@ function setDoneUI(){
   document.getElementById('ota-icon').className = 'ota-stage-icon success';
   document.getElementById('ota-icon').innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 13l4 4L19 7"/></svg>';
   document.getElementById('ota-title').textContent = 'Firmware updated';
-  document.getElementById('ota-sub').textContent = 'Now running v2.5.0 — the device restarted automatically.';
+  document.getElementById('ota-sub').textContent = `Now running v${ota.target} — the device restarted automatically.`;
   document.getElementById('ota-track').classList.remove('indeterminate');
   document.getElementById('ota-fill').style.width = '100%';
   document.getElementById('ota-pct').style.display = '';
   document.getElementById('ota-pct').textContent = '100%';
   document.getElementById('ota-actions').style.display = 'flex';
   document.getElementById('ota-actions').innerHTML = '<button class="btn-ota-done" onclick="closeOta()">Done</button>';
-  document.getElementById('fw-version-value').textContent = 'v2.5.0';
+  fwCurrent = ota.target;
+  document.getElementById('fw-version-value').textContent = 'v' + ota.target;
   document.getElementById('update-badge').style.display = 'none';
+  ota.fileFails = 0;
+  if(ota.fromFile){ document.getElementById('fw-file-result').innerHTML = ''; ota.chosen = null; }
 }
 
 function setFailedUI(){
   renderStepper(ota.stageIndex);
   document.getElementById('ota-icon').className = 'ota-stage-icon failed';
   document.getElementById('ota-icon').innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6 6 18"/></svg>';
-  document.getElementById('ota-title').textContent = 'Update interrupted';
-  document.getElementById('ota-sub').textContent = 'Firmware unchanged — safe to retry from the beginning.';
+  if(ota.fromFile) ota.fileFails++;
+  const again = ota.fromFile && ota.fileFails > 1;
+  document.getElementById('ota-title').textContent = ota.fromFile ? 'File not installed' : 'Update interrupted';
+  document.getElementById('ota-sub').textContent = !ota.fromFile ? 'Firmware unchanged — safe to retry from the beginning.'
+    : again ? `The device is still on v${fwCurrent} after a second try. It did not install this file — contact support.`
+    : `The device is still on v${fwCurrent}. It did not install this file: the device may have refused it, or the install was interrupted. Retry once; if the version stays the same, contact support.`;
   document.getElementById('ota-track').classList.remove('indeterminate');
   document.getElementById('ota-fill').style.width = '0%';
   document.getElementById('ota-pct').style.display = '';
   document.getElementById('ota-pct').textContent = '';
   document.getElementById('ota-actions').style.display = 'flex';
-  document.getElementById('ota-actions').innerHTML =
-    '<button class="btn-confirm-cancel" onclick="closeOta()">Cancel</button>' +
-    '<button class="btn-ota-retry" onclick="retryOta()">Retry from Beginning</button>';
+  document.getElementById('ota-actions').innerHTML = again
+    ? '<button class="btn-confirm-cancel" onclick="closeOta()">Close</button>'
+    : '<button class="btn-confirm-cancel" onclick="closeOta()">Cancel</button>' +
+      `<button class="btn-ota-retry" onclick="retryOta()">${ota.fromFile ? 'Retry' : 'Retry from Beginning'}</button>`;
 }
 
 function retryOta(){
@@ -581,10 +690,13 @@ function toggleFailSim(e){
 function resetDemo(){
   clearInterval(ota.timer);
   ota.failSim = false;
-  document.getElementById('failsim-toggle').textContent = 'Simulate interruption:Off';
-  document.getElementById('failsim-toggle').classList.remove('current');
+  const failToggle = document.getElementById('failsim-toggle');
+  if(failToggle){ failToggle.textContent = 'Simulate interruption:Off'; failToggle.classList.remove('current'); }
   renderProgressContainer(false);
   showSheet(false);
+  fwCurrent = '2.4.1'; ota.fromFile = false; ota.target = '2.5.0'; ota.fileFails = 0; ota.chosen = null;
+  document.getElementById('fw-file-result').innerHTML = '';
+  closeFileList();
   document.getElementById('fw-version-value').textContent = 'v2.4.1';
   document.getElementById('update-badge').style.display = '';
   closeRestart();
